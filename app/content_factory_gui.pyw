@@ -373,9 +373,10 @@ class ContentFactoryApp(tk.Tk):
         self._startup_step(18, "Verificando scripts principais", self.project_script)
         self._startup_step(22, "Verificando scripts principais", self.model_script)
 
-        # Garante o diretório fixo de template para atualização sem recompilar.
-        self.seed_template_youtube_file.parent.mkdir(parents=True, exist_ok=True)
-        self.model_assets_root.mkdir(parents=True, exist_ok=True)
+        # Garante a estrutura completa premiere/TYPE/{PROJECT,AUDIO,FOOTAGE,THUMB}.
+        for _ptype in ("YOUTUBE", "REELS"):
+            for _psub in ("PROJECT", "AUDIO", "FOOTAGE", "THUMB"):
+                (self.model_assets_root / _ptype / _psub).mkdir(parents=True, exist_ok=True)
         self.app_logo_image: tk.PhotoImage | None = None
         self.project_file_groups: dict[str, list[str]] = {
             "main": [],
@@ -418,10 +419,13 @@ class ContentFactoryApp(tk.Tk):
             self.config_file = _exe_dir / "config" / ".content_factory_gui.json"
             self.logo_png = _data_root / "assets" / "icons" / "icone_autoprproj.png"
             self.logo_ico = _data_root / "assets" / "icons" / "autoprproj_icon.ico"
-            self.seed_template_youtube_file = _exe_dir / "templates" / "premiere" / MODEL_TEMPLATE_YOUTUBE
-            self.seed_template_reels_file = _exe_dir / "templates" / "premiere" / MODEL_TEMPLATE_REELS
+            self.seed_template_youtube_file = _exe_dir / "templates" / "premiere" / "YOUTUBE" / "PROJECT" / MODEL_TEMPLATE_YOUTUBE
+            self.seed_template_reels_file = _exe_dir / "templates" / "premiere" / "REELS" / "PROJECT" / MODEL_TEMPLATE_REELS
             self.model_templates_root = _exe_dir / "templates"
-            self.model_assets_root = _exe_dir / "templates" / "project_models"
+            self.model_assets_root = _exe_dir / "templates" / "premiere"
+            exe_plugin_dir = _exe_dir / "plugin" / "Autoprproj"
+            data_plugin_dir = _data_root / "plugin" / "Autoprproj"
+            self.uxp_plugin_source = exe_plugin_dir if exe_plugin_dir.exists() else data_plugin_dir
             return
 
         self.app_dir = Path(__file__).resolve().parent
@@ -432,10 +436,11 @@ class ContentFactoryApp(tk.Tk):
         self.config_file = self.project_root / "config" / ".content_factory_gui.json"
         self.logo_png = self.project_root / "assets" / "icons" / "icone_autoprproj.png"
         self.logo_ico = self.project_root / "assets" / "icons" / "autoprproj_icon.ico"
-        self.seed_template_youtube_file = self.project_root / "templates" / "premiere" / MODEL_TEMPLATE_YOUTUBE
-        self.seed_template_reels_file = self.project_root / "templates" / "premiere" / MODEL_TEMPLATE_REELS
+        self.seed_template_youtube_file = self.project_root / "templates" / "premiere" / "YOUTUBE" / "PROJECT" / MODEL_TEMPLATE_YOUTUBE
+        self.seed_template_reels_file = self.project_root / "templates" / "premiere" / "REELS" / "PROJECT" / MODEL_TEMPLATE_REELS
         self.model_templates_root = self.project_root / "templates"
-        self.model_assets_root = self.project_root / "templates" / "project_models"
+        self.model_assets_root = self.project_root / "templates" / "premiere"
+        self.uxp_plugin_source = self.project_root / "plugin" / "Autoprproj"
 
     def _startup_step(self, percent: int, status: str, item: Path | str | None = None) -> None:
         if self.startup_splash is None:
@@ -607,6 +612,22 @@ class ContentFactoryApp(tk.Tk):
             relief="flat",
             borderwidth=0,
         )
+        plugins_menu = tk.Menu(
+            menubar,
+            tearoff=False,
+            bg=self.colors["panel"],
+            fg=self.colors["text"],
+            activebackground=self.colors["accent"],
+            activeforeground="#FFFFFF",
+            relief="flat",
+            borderwidth=0,
+        )
+        plugins_menu.add_command(
+            label="Abrir plugin no UXP Developer Tools",
+            command=self._open_uxp_plugin_from_menu,
+        )
+        menubar.add_cascade(label="Plugins", menu=plugins_menu)
+
         help_menu = tk.Menu(
             menubar,
             tearoff=False,
@@ -620,6 +641,85 @@ class ContentFactoryApp(tk.Tk):
         help_menu.add_command(label=f"Sobre o {self.app_info.name}", command=self._show_about)
         menubar.add_cascade(label="Ajuda", menu=help_menu)
         self.config(menu=menubar)
+
+    def _is_running_as_admin(self) -> bool:
+        if not sys.platform.startswith("win"):
+            return False
+        try:
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        except Exception:
+            return False
+
+    def _find_uxp_developer_tools_executable(self) -> Path | None:
+        """Tenta localizar o executavel do Adobe UXP Developer Tools no Windows."""
+        candidates: list[Path] = []
+
+        local_programs = Path.home() / "AppData" / "Local" / "Programs"
+        candidates.extend(
+            [
+                Path("C:/Program Files/Adobe/Adobe UXP Developer Tools/Adobe UXP Developer Tools.exe"),
+                Path("C:/Program Files (x86)/Adobe/Adobe UXP Developer Tools/Adobe UXP Developer Tools.exe"),
+                local_programs / "Adobe UXP Developer Tool" / "Adobe UXP Developer Tool.exe",
+                local_programs / "Adobe UXP Developer Tool" / "Adobe UXP Developer Tools.exe",
+                Path("C:/Program Files/Adobe/Adobe UXP Developer Tool/Adobe UXP Developer Tool.exe"),
+                Path("C:/Program Files/Adobe/Adobe UXP Developer Tool/Adobe UXP Developer Tools.exe"),
+                Path("C:/Program Files/Adobe/UXP Developer Tool/UXP Developer Tool.exe"),
+                Path("C:/Program Files (x86)/Adobe/Adobe UXP Developer Tool/Adobe UXP Developer Tool.exe"),
+            ]
+        )
+
+        for name in (
+            "Adobe UXP Developer Tool.exe",
+            "Adobe UXP Developer Tools.exe",
+            "UXP Developer Tool.exe",
+        ):
+            found = shutil.which(name)
+            if found:
+                candidates.append(Path(found))
+
+        for candidate in candidates:
+            if candidate.exists() and candidate.is_file():
+                return candidate
+
+        return None
+
+    def _open_uxp_plugin_workflow(self) -> tuple[bool, str]:
+        if not self.uxp_plugin_source.exists() or not self.uxp_plugin_source.is_dir():
+            return False, f"Pasta do plugin UXP nao encontrada: {self.uxp_plugin_source}"
+
+        self._open_folder_in_explorer(self.uxp_plugin_source)
+        uxp_tool = self._find_uxp_developer_tools_executable()
+
+        if uxp_tool is None:
+            return False, (
+                "Pasta do plugin aberta.\n\n"
+                "Adobe UXP Developer Tools nao encontrado neste computador.\n"
+                "Instale o Adobe UXP Developer Tools para carregar o plugin, "
+                "arraste o manifest.json da pasta do plugin e execute no Premiere."
+            )
+
+        try:
+            subprocess.Popen([str(uxp_tool)])
+        except Exception as exc:
+            return False, f"Pasta do plugin aberta, mas nao foi possivel iniciar o Adobe UXP Developer Tools: {exc}"
+
+        return True, "Pasta do plugin aberta e Adobe UXP Developer Tools iniciado."
+
+    def _open_uxp_plugin_from_menu(self) -> None:
+        ok, message = self._open_uxp_plugin_workflow()
+        if ok:
+            self._log(f"[PLUGIN] {message}")
+            messagebox.showinfo(
+                "Plugins",
+                "Pasta do plugin aberta e Adobe UXP Developer Tools iniciado.\n\n"
+                "Agora arraste o manifest.json da pasta do plugin para o UXP Developer Tools.",
+            )
+        else:
+            self._log(f"[PLUGIN][WARN] {message}")
+            if "nao encontrado" in message.lower():
+                messagebox.showwarning("Plugins", message)
+            else:
+                messagebox.showerror("Plugins", message)
 
     def _show_about(self) -> None:
         win = tk.Toplevel(self)
@@ -869,7 +969,7 @@ class ContentFactoryApp(tk.Tk):
             text="Criar Estrutura",
             style="Primary.TButton",
             command=self._run_setup_structure,
-        ).pack(anchor="w", pady=(14, 0))
+        ).pack(anchor="w", pady=(12, 0))
 
     def _build_project_card(
         self,
@@ -891,7 +991,7 @@ class ContentFactoryApp(tk.Tk):
             style="CardText.TLabel",
         ).pack(anchor="w", pady=(6, 12))
 
-        self.project_type_var = tk.StringVar(value="YouTube")
+        self.project_type_var = tk.StringVar(value="Reels")
         self.project_name_var = tk.StringVar()
         self.open_after_var = tk.BooleanVar(value=True)
         self.main_files_var = tk.StringVar(value="Nenhum arquivo selecionado")
@@ -917,7 +1017,7 @@ class ContentFactoryApp(tk.Tk):
         type_combo = ttk.Combobox(
             controls,
             textvariable=self.project_type_var,
-            values=("YouTube", "Reels"),
+            values=("Reels", "YouTube"),
             state="readonly",
             width=14,
         )
@@ -934,6 +1034,13 @@ class ContentFactoryApp(tk.Tk):
             text="Abrir projeto no Premiere apos criar",
             variable=self.open_after_var,
         ).pack(anchor="w", pady=(12, 0))
+
+        self.open_uxp_workflow_on_project_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            card,
+            text="Abrir pasta do plugin e UXP Developer Tools ao concluir",
+            variable=self.open_uxp_workflow_on_project_var,
+        ).pack(anchor="w", pady=(8, 0))
 
         files_frame = ttk.Frame(card, style="Card.TFrame")
         files_frame.pack(fill="x", pady=(14, 0))
@@ -1019,7 +1126,7 @@ class ContentFactoryApp(tk.Tk):
         ).pack(anchor="w", fill="x", pady=(6, 12))
 
         self.model_project_folder_var = tk.StringVar(value="")
-        self.model_type_var = tk.StringVar(value="YouTube")
+        self.model_type_var = tk.StringVar(value="Reels")
 
         folder_line = ttk.Frame(card, style="Card.TFrame")
         folder_line.pack(fill="x")
@@ -1037,7 +1144,7 @@ class ContentFactoryApp(tk.Tk):
         ttk.Combobox(
             model_controls,
             textvariable=self.model_type_var,
-            values=("YouTube", "Reels"),
+            values=("Reels", "YouTube"),
             state="readonly",
             width=14,
         ).grid(row=1, column=0, sticky="w", pady=(4, 0))
@@ -1427,10 +1534,6 @@ class ContentFactoryApp(tk.Tk):
             python_exe,
             "-u",
             str(self.setup_script),
-            "--seed-youtube-template",
-            str(self.seed_template_youtube_file),
-            "--seed-reels-template",
-            str(self.seed_template_reels_file),
         ]
         returncode, output_text = self._run_command_with_loading(
             command=command,
@@ -1456,6 +1559,96 @@ class ContentFactoryApp(tk.Tk):
 
         messagebox.showinfo("Concluido", "Estrutura de producao criada com sucesso.")
 
+    def _is_protected_path(self, path: Path) -> bool:
+        """Retorna True se o caminho fica em Program Files (requer admin para escrita)."""
+        try:
+            normalized = str(path).replace("\\", "/").lower()
+            return normalized.startswith(("c:/program files/", "c:/program files (x86)/"))
+        except Exception:
+            return False
+
+    def _run_python_elevated(self, python_exe: str, script_args: list[str]) -> tuple[int, str]:
+        """Executa um script Python com elevacao UAC e captura a saida via arquivo temporario."""
+        import tempfile
+        import uuid
+
+        run_id = uuid.uuid4().hex[:8]
+        tmp_dir = Path(tempfile.gettempdir())
+        output_file = tmp_dir / f"autoprproj_out_{run_id}.txt"
+        exit_file = tmp_dir / f"autoprproj_exit_{run_id}.txt"
+        inner_ps1 = tmp_dir / f"autoprproj_run_{run_id}.ps1"
+
+        def ps_quote(s: str) -> str:
+            return "'" + s.replace("'", "''") + "'"
+
+        all_args = [python_exe] + script_args
+        ps_cmd = " ".join(ps_quote(a) for a in all_args)
+        out_path_ps = str(output_file).replace("\\", "\\\\")
+        exit_path_ps = str(exit_file).replace("\\", "\\\\")
+
+        # $ErrorActionPreference = Continue evita NativeCommandError quando Python retorna != 0.
+        # UTF-8 BOM garante leitura correta de caminhos com caracteres acentuados pelo PS 5.1.
+        inner_content = (
+            "$ErrorActionPreference = 'Continue'\n"
+            f"$out = & {ps_cmd} 2>&1 | Out-String\n"
+            f"$ec = $LASTEXITCODE\n"
+            f"[System.IO.File]::WriteAllText('{out_path_ps}', $out, [System.Text.Encoding]::UTF8)\n"
+            f"[System.IO.File]::WriteAllText('{exit_path_ps}', $ec.ToString(), [System.Text.Encoding]::UTF8)\n"
+            f"exit $ec\n"
+        )
+        # Escreve o PS1 com UTF-8 BOM para que o PowerShell 5.1 interprete acentos corretamente
+        inner_ps1.write_bytes(b"\xef\xbb\xbf" + inner_content.encode("utf-8"))
+
+        inner_ps1_ps = str(inner_ps1).replace("'", "''")
+        launcher_cmd = (
+            f"$p = Start-Process -FilePath 'powershell.exe' "
+            f"-ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','{inner_ps1_ps}') "
+            f"-Verb RunAs -Wait -PassThru; "
+            f"if ($null -eq $p) {{ exit 3 }}; "
+            f"exit $p.ExitCode"
+        )
+
+        try:
+            result = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", launcher_cmd],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+        except Exception as exc:
+            return 1, f"Erro ao solicitar elevacao UAC: {exc}"
+        finally:
+            try:
+                inner_ps1.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+        output_text = ""
+        if output_file.exists():
+            output_text = output_file.read_text(encoding="utf-8", errors="replace")
+
+        exit_code_text = ""
+        if exit_file.exists():
+            exit_code_text = exit_file.read_text(encoding="utf-8", errors="replace").strip()
+
+        for f in (output_file, exit_file):
+            try:
+                f.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+        if result.returncode == 3:
+            return 3, "Operacao cancelada pelo usuario no prompt de administrador (UAC)."
+
+        try:
+            exit_code = int(exit_code_text) if exit_code_text else result.returncode
+        except ValueError:
+            exit_code = result.returncode
+
+        return exit_code, output_text
+
     def _run_set_project_model(self) -> None:
         if not self.model_script.exists():
             messagebox.showerror("Erro", f"Script nao encontrado: {self.model_script}")
@@ -1477,8 +1670,7 @@ class ContentFactoryApp(tk.Tk):
             messagebox.showerror("Python não encontrado", str(exc))
             return
 
-        command = [
-            python_exe,
+        script_args = [
             "-u",
             str(self.model_script),
             "--project-folder",
@@ -1490,15 +1682,30 @@ class ContentFactoryApp(tk.Tk):
         ]
 
         self._log(f"[MODEL] Atualizando modelo {project_type}: {selected_project}")
-        returncode, output_text = self._run_command_with_loading(
-            command=command,
-            cwd=self.project_root,
-            log_prefix="MODEL",
-            dialog_title="Atualizando Modelo",
-            initial_status="Preparando backup e copiando novo modelo...",
-        )
+
+        needs_uac = self._is_protected_path(self.model_templates_root) and not self._is_running_as_admin()
+        if needs_uac:
+            self._log("[MODEL] Pasta protegida detectada — solicitando permissao de administrador (UAC).")
+            messagebox.showinfo(
+                "Permissao necessaria",
+                "A pasta de templates fica em Arquivos de Programas e requer permissao de administrador.\n\n"
+                "Um prompt do Windows (UAC) sera exibido. Clique em 'Sim' para continuar.",
+            )
+            returncode, output_text = self._run_python_elevated(python_exe, script_args)
+        else:
+            returncode, output_text = self._run_command_with_loading(
+                command=[python_exe] + script_args,
+                cwd=self.project_root,
+                log_prefix="MODEL",
+                dialog_title="Atualizando Modelo",
+                initial_status="Preparando backup e copiando novo modelo...",
+            )
 
         if returncode != 0:
+            if returncode == 3:
+                self._log("[MODEL] Operacao cancelada pelo usuario.")
+                messagebox.showwarning("Cancelado", "Operacao cancelada.")
+                return
             error_text = (output_text or "Falha ao atualizar modelo.").strip()
             self._log(f"[MODEL][ERRO] {error_text}")
             messagebox.showerror("Erro ao atualizar modelo", error_text)
@@ -1584,7 +1791,21 @@ class ContentFactoryApp(tk.Tk):
         self._clear_project_files("insert")
         self._clear_project_files("images")
         self._clear_project_files("audio")
-        messagebox.showinfo("Projeto criado", "Projeto criado com sucesso.")
+
+        plugin_workflow_note = ""
+        if self.open_uxp_workflow_on_project_var.get():
+            ok, message = self._open_uxp_plugin_workflow()
+            if ok:
+                self._log(f"[PLUGIN] {message}")
+                plugin_workflow_note = (
+                    "\n\nPasta do plugin aberta e Adobe UXP Developer Tools iniciado."
+                    "\nArraste o manifest.json no UXP Developer Tools para carregar o plugin."
+                )
+            else:
+                self._log(f"[PLUGIN][WARN] {message}")
+                plugin_workflow_note = "\n\n" + message
+
+        messagebox.showinfo("Projeto criado", "Projeto criado com sucesso." + plugin_workflow_note)
 
     def _log(self, message: str) -> None:
         self.output.insert("end", message + "\n")

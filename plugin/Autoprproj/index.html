@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Autoprproj</title>
+    <script src="main.js"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="ap-header">
+      <h1 id="plugin-heading">Autoprproj</h1>
+      <p class="ap-subtitle">Importador inteligente de bins para Premiere Pro</p>
+    </div>
+
+    <div id="ap-statusline" aria-label="Resumo">
+      Projeto: <span id="project-name">Nao detectado</span>
+      | Importados: <span id="imported-count">0</span>
+      | Bins criados: <span id="bins-count">0</span>
+      | Erros: <span id="errors-count">0</span>
+    </div>
+
+    <div id="ap-controls" aria-label="Acoes">
+      <button id="btnDetect" class="ap-btn ap-btn-secondary" type="button">Detectar projeto</button>
+      <button id="btnRun" class="ap-btn ap-btn-primary" type="button">Importar bins</button>
+      <button id="btnClear" class="ap-btn ap-btn-ghost" type="button">Limpar log</button>
+      <button id="btnCopyLog" class="ap-btn ap-btn-ghost" type="button">Copiar log</button>
+    </div>
+
+    <div class="ap-log-wrapper" aria-label="Saida">
+      <div id="plugin-body" role="log" aria-live="polite"></div>
+    </div>
+  </body>
+</html>

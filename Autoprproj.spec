@@ -13,6 +13,8 @@ a = Analysis(
         (str(project_root / 'scripts' / 'setup_content_factory.py'),       'scripts'),
         (str(project_root / 'scripts' / 'create_project.py'),              'scripts'),
         (str(project_root / 'scripts' / 'set_project_model.py'),           'scripts'),
+        (str(project_root / 'scripts' / 'Autoprproj_Bins_Import.jsx'),     'scripts'),
+        (str(project_root / 'plugin' / 'Autoprproj'),                      'plugin/Autoprproj'),
     ],
     hiddenimports=[],
     hookspath=[],

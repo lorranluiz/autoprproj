@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -10,6 +12,9 @@ TEMPLATE_REELS_NAME = "00_TEMPLATE_REELS.prproj"
 MODEL_DIR_NAME = "project_models"
 BACKUP_DIR_NAME = "Backup"
 COPY_FOLDERS = ("FOOTAGE", "AUDIO", "THUMB")
+
+# A estrutura de premiere espelha a de projetos: premiere/TYPE/{PROJECT,AUDIO,FOOTAGE,THUMB}
+PREMIERE_TYPE_SUBFOLDERS = ("PROJECT", "FOOTAGE", "AUDIO", "THUMB")
 
 
 def emit_progress(percent: int, message: str) -> None:
@@ -44,9 +49,18 @@ def find_source_project_file(project_folder: Path) -> Path:
     raise FileNotFoundError("Nenhum arquivo .prproj encontrado no projeto selecionado.")
 
 
+def _remove_readonly(func, path, excinfo) -> None:
+    """Handler para shutil.rmtree: remove atributo read-only e repete a operacao."""
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        func(path)
+    except Exception:
+        pass
+
+
 def reset_directory(directory: Path) -> None:
     if directory.exists():
-        shutil.rmtree(directory)
+        shutil.rmtree(directory, onerror=_remove_readonly)
     directory.mkdir(parents=True, exist_ok=True)
 
 
@@ -76,12 +90,15 @@ def save_model(project_folder: Path, model_type: str, templates_root: Path) -> t
     template_name = template_name_for(model_type)
 
     premiere_dir = templates_root / "premiere"
-    model_root = templates_root / MODEL_DIR_NAME / type_name
+    # Estrutura unificada: premiere/TYPE/{PROJECT,FOOTAGE,AUDIO,THUMB}
+    model_root = premiere_dir / type_name
     backup_root = templates_root / MODEL_DIR_NAME / BACKUP_DIR_NAME / type_name
-    premiere_target = premiere_dir / template_name
+    # O .prproj fica em premiere/TYPE/PROJECT/
+    premiere_target = model_root / "PROJECT" / template_name
 
     premiere_dir.mkdir(parents=True, exist_ok=True)
-    model_root.mkdir(parents=True, exist_ok=True)
+    for subfolder in PREMIERE_TYPE_SUBFOLDERS:
+        (model_root / subfolder).mkdir(parents=True, exist_ok=True)
     backup_root.parent.mkdir(parents=True, exist_ok=True)
 
     emit_progress(12, "Validando projeto selecionado")
@@ -92,11 +109,12 @@ def save_model(project_folder: Path, model_type: str, templates_root: Path) -> t
 
     emit_progress(42, "Limpando estrutura do modelo atual")
     reset_directory(model_root)
+    # Recria subpastas apos reset
+    for subfolder in PREMIERE_TYPE_SUBFOLDERS:
+        (model_root / subfolder).mkdir(parents=True, exist_ok=True)
 
     emit_progress(56, "Copiando arquivo de projeto modelo")
-    destination_project_file = model_root / "PROJECT" / template_name
-    destination_project_file.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source_project_file, destination_project_file)
+    # premiere_target ja e premiere/TYPE/PROJECT/template_name
     shutil.copy2(source_project_file, premiere_target)
 
     emit_progress(72, "Copiando arquivos de footage")

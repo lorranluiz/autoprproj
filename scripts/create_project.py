@@ -170,22 +170,6 @@ def get_next_number(month_dir: Path, prefix: str) -> int:
     return max_number + 1
 
 
-def copy_template(source_dir: Path, destination_path: Path, required_suffix: str | None = None) -> None:
-    # Copia o primeiro template encontrado; se nao houver, cria placeholder vazio.
-    if source_dir.exists() and source_dir.is_dir():
-        for file_path in sorted(source_dir.iterdir(), key=lambda p: p.name):
-            if not file_path.is_file():
-                continue
-            if required_suffix and file_path.suffix.lower() != required_suffix.lower():
-                continue
-            shutil.copy2(file_path, destination_path)
-            return
-
-    # Fallback: cria arquivo vazio no destino para nao bloquear o fluxo.
-    destination_path.parent.mkdir(parents=True, exist_ok=True)
-    destination_path.touch(exist_ok=False)
-
-
 def copy_directory_contents(source_dir: Path, destination_dir: Path) -> None:
     if not source_dir.exists() or not source_dir.is_dir():
         return
@@ -245,7 +229,6 @@ def move_selected_files_to_project(project_root: Path, args: argparse.Namespace)
 
 
 def copy_premiere_template(
-    templates_premiere: Path,
     destination_path: Path,
     project_type: str,
     seed_youtube_template: Path | None,
@@ -273,32 +256,9 @@ def copy_premiere_template(
         emit_progress(68, "Template de Premiere copiado")
         return
 
-    # Fallback por nome esperado em CONTENT_FACTORY/TEMPLATES/PREMIERE.
-    named_candidate = templates_premiere / expected_name
-    if named_candidate.exists() and named_candidate.is_file():
-        shutil.copy2(named_candidate, destination_path)
-        emit_progress(68, "Template de Premiere copiado")
-        return
-
-    # Compatibilidade com template unico antigo.
-    legacy_candidate = templates_premiere / DEFAULT_SEED_TEMPLATE_NAME
-    if legacy_candidate.exists() and legacy_candidate.is_file():
-        shutil.copy2(legacy_candidate, destination_path)
-        emit_progress(68, "Template de Premiere copiado")
-        return
-
-    # Fallback final: usa o primeiro .prproj encontrado.
-    if templates_premiere.exists() and templates_premiere.is_dir():
-        for file_path in sorted(templates_premiere.iterdir(), key=lambda p: p.name):
-            if file_path.is_file() and file_path.suffix.lower() == ".prproj":
-                shutil.copy2(file_path, destination_path)
-                emit_progress(68, "Template de Premiere copiado")
-                return
-
     raise FileNotFoundError(
         "Nenhum template .prproj valido foi encontrado. "
-        f"Coloque arquivos em: {templates_premiere / DEFAULT_SEED_TEMPLATE_YOUTUBE_NAME} "
-        f"e {templates_premiere / DEFAULT_SEED_TEMPLATE_REELS_NAME}"
+        "Configure um projeto modelo em 'Definir Modelo' ou verifique os arquivos do aplicativo."
     )
 
 
@@ -454,11 +414,6 @@ def main() -> int:
         return 1
     emit_progress(12, "Base CONTENT_FACTORY validada")
 
-    # Define os diretorios de templates usados para copiar arquivos iniciais.
-    templates_premiere = base_path / "TEMPLATES" / "PREMIERE"
-    templates_thumb = (
-        base_path / "TEMPLATES" / "THUMBNAILS" / ("YOUTUBE" if project_type == "youtube" else "REELS")
-    )
     emit_progress(18, "Localizando templates iniciais")
 
     try:
@@ -475,7 +430,6 @@ def main() -> int:
 
         # Copia template Premiere valido; nao cria .prproj vazio.
         copy_premiere_template(
-            templates_premiere,
             project_file,
             project_type,
             seed_youtube_template,
@@ -487,17 +441,7 @@ def main() -> int:
         project_root = project_file.parent.parent
         copy_model_assets(model_root, project_type, project_root)
 
-        thumb_name = normalized_name if normalized_name else code
-        thumb_suffix = get_first_template_suffix(templates_thumb)
-        thumb_destination = thumb_dir / f"{thumb_name}{thumb_suffix}"
-
-        if thumb_destination.exists():
-            raise FileExistsError(f"Arquivo de thumbnail ja existe: {thumb_destination}")
-
-        # Copia template de thumbnail; se nao houver, cria placeholder vazio.
-        emit_progress(84, "Preparando thumbnail inicial")
-        copy_template(templates_thumb, thumb_destination)
-        emit_progress(90, "Template de thumbnail aplicado")
+        emit_progress(90, "Assets do modelo aplicados")
         move_selected_files_to_project(project_root, args)
 
         print(f"PROJECT: {project_file}")
@@ -515,17 +459,6 @@ def main() -> int:
     except Exception as exc:
         print(f"Erro: {exc}", file=sys.stderr)
         return 1
-
-
-def get_first_template_suffix(template_dir: Path) -> str:
-    # Mantem a extensao do primeiro template; se nao houver, usa placeholder sem extensao.
-    if not template_dir.exists() or not template_dir.is_dir():
-        return ""
-
-    for file_path in sorted(template_dir.iterdir(), key=lambda p: p.name):
-        if file_path.is_file():
-            return file_path.suffix
-    return ""
 
 
 if __name__ == "__main__":

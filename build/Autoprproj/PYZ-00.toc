@@ -1,5 +1,4 @@
-('C:\\Users\\Lorran '
- 'Luiz\\OneDrive\\Desktop\\Edição\\autoprproj\\build\\Autoprproj\\PYZ-00.pyz',
+('C:\\Program Files\\autoprproj\\build\\Autoprproj\\PYZ-00.pyz',
  [('__future__',
    'C:\\Users\\Lorran '
    'Luiz\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\__future__.py',
@@ -49,8 +48,7 @@
    'Luiz\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\_threading_local.py',
    'PYMODULE'),
   ('app_metadata',
-   'C:\\Users\\Lorran '
-   'Luiz\\OneDrive\\Desktop\\Edição\\autoprproj\\app\\app_metadata.py',
+   'C:\\Program Files\\autoprproj\\app\\app_metadata.py',
    'PYMODULE'),
   ('argparse',
    'C:\\Users\\Lorran '

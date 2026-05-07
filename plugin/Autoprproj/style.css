@@ -1,0 +1,137 @@
+:root {
+  --bg-1: #0f1419;
+  --bg-2: #1c2632;
+  --bg-3: #223246;
+  --line: rgba(255, 255, 255, 0.13);
+  --text: #f5f7fa;
+  --muted: #a8b2be;
+  --accent: #42d392;
+  --accent-2: #ffb020;
+  --danger: #ff6b6b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+  background:
+    radial-gradient(1200px 500px at 120% -40%, rgba(66, 211, 146, 0.18), transparent 45%),
+    radial-gradient(1000px 500px at -20% 130%, rgba(255, 176, 32, 0.16), transparent 45%),
+    linear-gradient(160deg, var(--bg-1), var(--bg-2) 50%, var(--bg-3));
+  color: var(--text);
+  font: 13px/1.4 "Segoe UI", "Helvetica Neue", sans-serif;
+  min-height: 100vh;
+}
+
+.ap-header {
+  margin-bottom: 12px;
+}
+
+#plugin-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.ap-subtitle {
+  margin: 3px 0 0;
+  color: var(--muted);
+}
+
+#ap-statusline {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+#ap-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#ap-controls button {
+  min-width: 170px;
+}
+
+#ap-controls-fallback {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ap-btn {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: transform 0.12s ease, opacity 0.2s ease;
+}
+
+.ap-btn:hover {
+  transform: translateY(-1px);
+}
+
+.ap-btn:disabled {
+  cursor: not-allowed;
+  transform: none;
+  opacity: 0.6;
+}
+
+.ap-btn-primary {
+  background: var(--accent);
+  color: #102419;
+}
+
+.ap-btn-secondary {
+  background: var(--accent-2);
+  color: #1f1707;
+}
+
+.ap-btn-ghost {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+}
+
+.ap-log-wrapper {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  min-height: 220px;
+}
+
+#plugin-body {
+  margin: 0;
+  padding: 10px;
+  height: 240px;
+  overflow: auto;
+  background: rgba(10, 15, 22, 0.62);
+  font-family: Consolas, "Courier New", monospace;
+  white-space: pre-wrap;
+}
+
+.log-line {
+  margin: 0 0 6px;
+}
+
+.log-info {
+  color: var(--text);
+}
+
+.log-warn {
+  color: var(--accent-2);
+}
+
+.log-error {
+  color: var(--danger);
+}
